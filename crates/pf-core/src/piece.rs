@@ -400,7 +400,9 @@ pub enum PatternTag {
     #[serde(deserialize_with = "checked_piece")]
     Piece(Box<Piece>),
     Mark(Mark),
-    /// On an image: a photo of a fabric (PF-10.16).
+    /// On an image: a photo of a fabric (PF-10.16). Read from a file it is checked
+    /// ([`FabricPhoto::checked`]), as `fabric.set` checks it (issue 250).
+    #[serde(deserialize_with = "checked_fabric")]
     Fabric(FabricPhoto),
 }
 
@@ -424,6 +426,28 @@ pub struct FabricPhoto {
 
 /// The narrowest and widest a fabric photo can be, mm.
 pub const FABRIC_PHOTO_WIDTH: std::ops::RangeInclusive<f64> = 10.0..=5000.0;
+
+impl FabricPhoto {
+    /// The photo, if it is one `fabric.set` could make: a width in [`FABRIC_PHOTO_WIDTH`], 0 to 3
+    /// quarter turns and a name of at most [`MAX_NAME`] characters.
+    pub fn checked(self) -> Result<Self, String> {
+        if !FABRIC_PHOTO_WIDTH.contains(&self.width) {
+            return Err(format!("fabric photo width {} mm: give 10 to 5000 mm", self.width));
+        }
+        if self.turns > 3 {
+            return Err(format!("fabric photo turns {}: give 0, 1, 2 or 3", self.turns));
+        }
+        if self.name.chars().count() > MAX_NAME {
+            return Err(PieceError::NameTooLong.to_string());
+        }
+        Ok(self)
+    }
+}
+
+/// A fabric photo as read from a file, checked like one set with `fabric.set` (issue 250).
+fn checked_fabric<'de, D: serde::Deserializer<'de>>(d: D) -> Result<FabricPhoto, D::Error> {
+    FabricPhoto::deserialize(d)?.checked().map_err(serde::de::Error::custom)
+}
 
 impl PatternTag {
     pub fn piece(&self) -> Option<&Piece> {
@@ -506,6 +530,22 @@ mod tests {
             serde_json::json!({"drills": vec![serde_json::json!({"at": {"x": 0, "y": 0}}); MAX_NOTCHES + 1]}),
             serde_json::json!({"name": "x".repeat(MAX_NAME + 1)}),
             serde_json::json!({"fabric": "x".repeat(MAX_NAME + 1)}),
+        ] {
+            assert!(read(bad.clone()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_fabric_photo_read_from_a_file_is_checked_like_one_set_in_the_app() {
+        let read = |f: serde_json::Value| serde_json::from_value::<PatternTag>(serde_json::json!({ "fabric": f }));
+        let good = read(serde_json::json!({"name": "Linen", "width": 300, "turns": 3, "even": true}));
+        assert!(good.is_ok(), "{good:?}");
+        for bad in [
+            serde_json::json!({"width": 0}),
+            serde_json::json!({"width": 9.9}),
+            serde_json::json!({"width": 1e9}),
+            serde_json::json!({"width": 300, "turns": 4}),
+            serde_json::json!({"width": 300, "name": "x".repeat(MAX_NAME + 1)}),
         ] {
             assert!(read(bad.clone()).is_err(), "{bad}");
         }
