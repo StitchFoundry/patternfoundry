@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-<rect width="1200" height="630" fill="#16141a"/>
-<path d="M820,110 Q850,110 875,70 L985,100 C950,170 920,220 920,300 L890,440 L920,560 L820,560 Z" fill="none" stroke="#e78ab4" stroke-width="6" stroke-linejoin="round"/>
-<text x="70" y="270" font-family="sans-serif" font-size="84" font-weight="700" fill="#f1eef3">PatternFoundry</text>
-<text x="70" y="350" font-family="sans-serif" font-size="40" fill="#b4aebd">Draft sewing patterns from your measurements.</text>
-<text x="70" y="410" font-family="sans-serif" font-size="32" fill="#e78ab4">Free and open source · patternfoundry.app</text>
-</svg>
