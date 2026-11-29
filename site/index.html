@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PatternFoundry: sewing patterns drafted from your measurements</title>
+<meta name="description" content="Free, open-source sewing pattern design software for Windows, Mac, Linux and the web. Draft a pattern from your measurements, adjust it, and print it at true scale.">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="PatternFoundry: sewing patterns drafted from your measurements">
+<meta property="og:description" content="Free, open-source sewing pattern design software. Draft from your measurements, then print at true scale.">
+<meta property="og:url" content="https://patternfoundry.app/">
+<meta property="og:image" content="https://patternfoundry.app/og-card.svg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PatternFoundry: a bodice pattern outline and the words Draft from your measurements">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="PatternFoundry: sewing patterns drafted from your measurements">
+<meta name="twitter:description" content="Free, open-source sewing pattern design software. Draft from your measurements, then print at true scale.">
+<meta name="twitter:image" content="https://patternfoundry.app/og-card.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <a class="brand" href="./">PatternFoundry</a>
+  <nav aria-label="Main"><a href="#demo">Demo</a> <a href="#faq">FAQ</a> <a href="https://github.com/StitchFoundry/patternfoundry">Source</a></nav>
+</header>
+<main id="main">
+  <section class="hero">
+    <div>
+      <h1>Draft your own sewing patterns from your measurements.</h1>
+      <p class="lead">Free, open-source pattern design for Windows, Mac, Linux and the web. Adjust the fit, add seam allowance, and print at true scale on your home printer.</p>
+      <p class="cta">
+        <a class="btn primary" href="https://stitchfoundry.github.io/patternfoundry/">Try it in your browser</a>
+        <a class="btn" id="dl" href="https://github.com/StitchFoundry/patternfoundry/releases/latest">Download</a>
+      </p>
+    </div>
+    <figure class="demo-fig">
+      <svg id="bodice-hero" viewBox="-2 -2 64 68" role="img" aria-label="A simple bodice outline drafted from the measurements in the demo below"><path class="piece" d=""/></svg>
+    </figure>
+  </section>
+
+  <section id="demo" class="reveal">
+    <h2>Try the idea: change a measurement</h2>
+    <p>Move the sliders and the half-bodice redraws. This is a simplified outline for illustration. The real app does much more: darts, sleeves, grading, seam allowance, notches and tiled printing.</p>
+    <div class="demo">
+      <form class="sliders" onsubmit="return false">
+        <label>Bust <output id="o-bust">92 cm</output><input id="bust" type="range" min="76" max="130" value="92"></label>
+        <label>Waist <output id="o-waist">74 cm</output><input id="waist" type="range" min="58" max="116" value="74"></label>
+        <label>Hip <output id="o-hip">100 cm</output><input id="hip" type="range" min="80" max="140" value="100"></label>
+      </form>
+      <svg id="bodice" viewBox="-2 -2 64 68" role="img" aria-label="Half bodice outline, centre front on the left"><path class="piece" d=""/></svg>
+    </div>
+    <p class="note">Your measurements stay in your browser. Nothing is sent anywhere.</p>
+  </section>
+
+  <section class="reveal">
+    <h2>Who it's for</h2>
+    <p>Home sewers who want clothes that fit them, not a standard size. Quilters and makers who like to draw and adjust their own shapes. Anyone who would rather own their patterns than rent them.</p>
+  </section>
+
+  <section class="reveal">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><b>Enter your measurements.</b> They stay on your computer.</li>
+      <li><b>Draft and adjust.</b> The pattern pieces are drawn for you and you can reshape them.</li>
+      <li><b>Print at true scale.</b> Tiled pages carry a 10 cm test square so you can check.</li>
+    </ol>
+  </section>
+
+  <section class="reveal">
+    <h2>What it costs</h2>
+    <p>Free and open source.</p>
+  </section>
+
+  <section id="faq" class="reveal">
+    <h2>Questions</h2>
+    <details><summary>Do I need to install anything?</summary><p>No. You can try it in your browser, or download it for Windows, Mac or Linux.</p></details>
+    <details><summary>Where do my measurements go?</summary><p>They stay on your computer unless you choose to share them.</p></details>
+    <details><summary>Will it print the right size?</summary><p>Printing at 100% is checked against a 10 cm test square, and tiled pages carry alignment marks.</p></details>
+  </section>
+</main>
+<footer>
+  <p>All Foundry apps:
+    <a href="https://github.com/StitchFoundry/StitchFoundry">StitchFoundry</a> (embroidery) ·
+    <a href="https://github.com/StitchFoundry/patternfoundry">PatternFoundry</a> (sewing patterns)</p>
+</footer>
+<script src="demo.js" defer></script>
+</body>
+</html>
