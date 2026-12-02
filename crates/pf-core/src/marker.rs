@@ -624,3 +624,76 @@ mod tests {
         assert!((l.length - 300.0).abs() < 1e-9, "{}", l.length);
     }
 }
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+
+    fn rect(w: f64, h: f64) -> Part {
+        Part { points: vec![Pt::new(0.0, 0.0), Pt::new(w, 0.0), Pt::new(w, h), Pt::new(0.0, h)], turn: true, fold: false }
+    }
+
+    #[test]
+    fn no_parts_make_an_empty_marker_of_no_length() {
+        let l = lay(&[], 150.0, 1.0, 2.0).unwrap();
+        assert!(l.placed.is_empty());
+        assert_eq!(l.length, 0.0);
+    }
+
+    #[test]
+    fn bad_numbers_are_named_errors() {
+        let parts = [rect(10.0, 10.0)];
+        for w in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(lay(&parts, w, 1.0, 2.0), Err(MarkerError::Width), "width {w}");
+        }
+        for g in [-0.5, f64::NAN, f64::INFINITY] {
+            assert_eq!(lay(&parts, 100.0, g, 2.0), Err(MarkerError::Gap), "gap {g}");
+        }
+        for s in [0.0, -2.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(lay(&parts, 100.0, 1.0, s), Err(MarkerError::Step), "step {s}");
+        }
+        for r in [Pt::new(0.0, 5.0), Pt::new(5.0, 0.0), Pt::new(-5.0, 5.0), Pt::new(f64::NAN, 5.0)] {
+            assert_eq!(lay_matched(&parts, 100.0, 1.0, 2.0, Some(r)), Err(MarkerError::Repeat));
+        }
+    }
+
+    #[test]
+    fn a_part_wider_than_the_fabric_is_left_out_and_the_rest_are_laid() {
+        // 100 across, fabric 60 wide: neither way up fits, so it is not placed; the small one is.
+        let l = lay(&[rect(200.0, 100.0), rect(20.0, 20.0)], 60.0, 0.0, 2.0).unwrap();
+        assert_eq!(l.placed[0], None);
+        assert!(l.placed[1].is_some());
+        assert!(l.length >= 20.0 - 1e-9);
+    }
+
+    #[test]
+    fn parts_that_are_not_polygons_or_not_finite_are_not_laid() {
+        let bad = [
+            Part { points: vec![], turn: true, fold: false },
+            Part { points: vec![Pt::new(0.0, 0.0)], turn: true, fold: false },
+            Part { points: vec![Pt::new(0.0, 0.0), Pt::new(5.0, 5.0)], turn: true, fold: false },
+            Part { points: vec![Pt::new(0.0, 0.0), Pt::new(f64::NAN, 1.0), Pt::new(4.0, 4.0)], turn: true, fold: false },
+            Part { points: vec![Pt::new(0.0, 0.0), Pt::new(f64::INFINITY, 1.0), Pt::new(4.0, 4.0)], turn: false, fold: true },
+        ];
+        let mut parts = bad.to_vec();
+        parts.push(rect(10.0, 10.0));
+        let l = lay(&parts, 100.0, 1.0, 2.0).unwrap();
+        assert!(l.placed[..5].iter().all(Option::is_none));
+        assert!(l.placed[5].is_some());
+    }
+
+    #[test]
+    fn too_many_parts_or_points_are_refused_before_any_work() {
+        let many = vec![rect(1.0, 1.0); MAX_PARTS + 1];
+        assert_eq!(lay(&many, 100.0, 0.0, 1.0), Err(MarkerError::TooMany));
+        let wide = Part { points: vec![Pt::new(0.0, 0.0); MAX_POINTS + 1], turn: false, fold: false };
+        assert_eq!(lay(&[wide], 100.0, 0.0, 1.0), Err(MarkerError::TooMany));
+    }
+
+    #[test]
+    fn a_grid_finer_than_memory_allows_is_refused() {
+        // A very fine step over a wide fabric would need far more than MAX_CELLS cells.
+        let r = lay(&[rect(1000.0, 1000.0)], 1e6, 0.0, 1e-3);
+        assert!(r.is_err() || r.is_ok_and(|l| l.placed[0].is_none()));
+    }
+}
