@@ -378,3 +378,94 @@ mod tests {
         assert_eq!(moves(&pts, &rules, &s, "L"), [[0.0, 0.0], [2.0, 2.0], [4.0, 4.0], [2.0, 2.0]]);
     }
 }
+
+#[cfg(test)]
+mod edge_tests {
+    use super::*;
+
+    fn square() -> Vec<Pt> {
+        vec![Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), Pt::new(10.0, 10.0), Pt::new(0.0, 10.0)]
+    }
+
+    fn one_size() -> GradeSizes {
+        GradeSizes::new(vec!["M".into()], "M").unwrap()
+    }
+
+    #[test]
+    fn a_range_of_one_size_never_moves_anything() {
+        let s = one_size();
+        assert_eq!(s.steps("M"), Some(0));
+        assert_eq!(Rule::Step([5.0, 5.0]).offset(&s, "M"), [0.0, 0.0]);
+        let rules = [GradeRule { anchor: 0, rule: Rule::Step([5.0, 5.0]) }, GradeRule { anchor: 2, rule: Rule::Step([9.0, 9.0]) }];
+        assert!(moves(&square(), &rules, &s, "M").iter().all(|m| *m == [0.0, 0.0]));
+    }
+
+    #[test]
+    fn a_size_missing_from_the_chart_leaves_a_regular_rule_at_the_base() {
+        let s = GradeSizes::new(vec!["S".into(), "M".into(), "L".into()], "M").unwrap();
+        // `steps` says None, and offset treats it as no step rather than failing.
+        assert_eq!(s.steps("XXL"), None);
+        assert_eq!(Rule::Step([3.0, 4.0]).offset(&s, "XXL"), [0.0, 0.0]);
+        // An irregular rule names its own sizes: one not in the chart is simply not found.
+        let named = Rule::Sizes(BTreeMap::from([("XXL".to_string(), [9.0, 9.0])]));
+        assert_eq!(named.offset(&s, "L"), [0.0, 0.0]);
+        let rules = [GradeRule { anchor: 0, rule: Rule::Step([3.0, 4.0]) }, GradeRule { anchor: 2, rule: Rule::Step([3.0, 4.0]) }];
+        assert!(moves(&square(), &rules, &s, "XXL").iter().all(|m| *m == [0.0, 0.0]));
+    }
+
+    #[test]
+    fn extreme_and_non_finite_moves_are_refused() {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 500.0001, -500.0001] {
+            assert_eq!(Rule::Step([bad, 0.0]).checked(), Err(GradeError::Move), "{bad}");
+            assert_eq!(Rule::Step([0.0, bad]).checked(), Err(GradeError::Move), "{bad}");
+            assert_eq!(Rule::Sizes(BTreeMap::from([("L".to_string(), [0.0, bad])])).checked(), Err(GradeError::Move), "{bad}");
+        }
+        // The limits themselves are allowed.
+        assert!(Rule::Step([500.0, -500.0]).checked().is_ok());
+        // A size name of 41 characters is refused; 40 is fine.
+        let long = |n: usize| Rule::Sizes(BTreeMap::from([("x".repeat(n), [1.0, 1.0])])).checked();
+        assert_eq!(long(41), Err(GradeError::Name));
+        assert!(long(40).is_ok());
+    }
+
+    #[test]
+    fn grading_an_outline_with_no_or_one_point_does_not_panic() {
+        let s = GradeSizes::new(vec!["S".into(), "M".into(), "L".into()], "M").unwrap();
+        let rule = GradeRule { anchor: 0, rule: Rule::Step([1.0, 1.0]) };
+        assert!(moves(&[], std::slice::from_ref(&rule), &s, "L").is_empty());
+        assert_eq!(moves(&[Pt::new(1.0, 1.0)], std::slice::from_ref(&rule), &s, "L"), [[1.0, 1.0]]);
+        // Two points, two rules: each keeps its own move.
+        let two = [Pt::new(0.0, 0.0), Pt::new(5.0, 0.0)];
+        let rules = [rule.clone(), GradeRule { anchor: 1, rule: Rule::Step([2.0, 0.0]) }];
+        assert_eq!(moves(&two, &rules, &s, "L"), [[1.0, 1.0], [2.0, 0.0]]);
+    }
+
+    #[test]
+    fn two_rules_on_one_point_and_stacked_points_do_not_divide_by_zero() {
+        let s = GradeSizes::new(vec!["S".into(), "M".into(), "L".into()], "M").unwrap();
+        // Two rules on one anchor count as one ruled point (the whole outline moves with it).
+        let twice = [GradeRule { anchor: 1, rule: Rule::Step([1.0, 0.0]) }, GradeRule { anchor: 1, rule: Rule::Step([7.0, 0.0]) }];
+        let m = moves(&square(), &twice, &s, "L");
+        assert_eq!(m.len(), 4);
+        assert!(m.iter().all(|v| v.iter().all(|c| c.is_finite())));
+        // Every point in one place: the run has no length, so points are spread by count instead.
+        let stacked = vec![Pt::new(3.0, 3.0); 4];
+        let rules = [GradeRule { anchor: 0, rule: Rule::Step([0.0, 0.0]) }, GradeRule { anchor: 2, rule: Rule::Step([4.0, 0.0]) }];
+        let m = moves(&stacked, &rules, &s, "L");
+        assert_eq!(m, [[0.0, 0.0], [2.0, 0.0], [4.0, 0.0], [2.0, 0.0]]);
+    }
+
+    #[test]
+    fn copying_rules_between_flat_or_empty_outlines_stays_in_range() {
+        let rule = |a| GradeRule { anchor: a, rule: Rule::Step([1.0, 0.0]) };
+        let flat = [Pt::new(0.0, 5.0), Pt::new(10.0, 5.0), Pt::new(20.0, 5.0)];
+        // No rules, no points to copy from, or a rule past the outline: nothing is copied, nothing panics.
+        assert!(copy_rules(&flat, &[], &flat, [false, false]).is_empty());
+        assert!(copy_rules(&[], &[rule(0)], &flat, [false, false]).is_empty());
+        assert!(copy_rules(&flat, &[rule(9)], &flat, [false, false]).is_empty());
+        // A flat outline (no height) still lands every ruled point on a real point.
+        let copied = copy_rules(&flat, &[rule(0), rule(2)], &flat, [false, true]);
+        assert!(copied.iter().all(|r| r.anchor < flat.len()));
+        assert!(!copied.is_empty());
+    }
+}

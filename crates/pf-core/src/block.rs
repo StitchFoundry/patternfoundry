@@ -87,6 +87,7 @@ pub enum BlockKind {
 /// What a drafted path is: which part of which block, and where the block's origin is in the
 /// document (points), so the path can be drawn again when the measurements change.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "UncheckedRef")]
 pub struct BlockRef {
     pub kind: BlockKind,
     /// The part (for the bodice: 0 back, 1 front).
@@ -99,6 +100,48 @@ pub struct BlockRef {
     /// it is drawn again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<crate::design::DesignStep>,
+}
+
+/// A [`BlockRef`] as read from a file, before it is checked (issue 255).
+#[derive(Deserialize)]
+struct UncheckedRef {
+    kind: BlockKind,
+    part: usize,
+    origin: Pt,
+    #[serde(default)]
+    options: Options,
+    #[serde(default)]
+    steps: Vec<crate::design::DesignStep>,
+}
+
+/// How far from the document's origin a block may be drawn, in points (the host document's
+/// coordinate limit).
+pub const MAX_ORIGIN: f64 = 4.0e6;
+
+/// How many parts `kind` drafts.
+pub fn part_count(kind: BlockKind) -> usize {
+    match kind {
+        BlockKind::Sleeve | BlockKind::MensShirtSleeve => 1,
+        _ => 2,
+    }
+}
+
+impl TryFrom<UncheckedRef> for BlockRef {
+    type Error = String;
+
+    /// Checked like the block commands make it: a part the block has, an origin in the document,
+    /// options of the block in their ranges.
+    fn try_from(u: UncheckedRef) -> Result<Self, String> {
+        if u.part >= part_count(u.kind) {
+            return Err(format!("the block has no part {}", u.part));
+        }
+        let o = u.origin;
+        if !(o.x.is_finite() && o.y.is_finite() && o.x.abs() <= MAX_ORIGIN && o.y.abs() <= MAX_ORIGIN) {
+            return Err("the block's origin is outside the document".into());
+        }
+        check_options(u.kind, &u.options).map_err(|e| e.to_string())?;
+        Ok(BlockRef { kind: u.kind, part: u.part, origin: u.origin, options: u.options, steps: u.steps })
+    }
 }
 
 impl BlockRef {
@@ -1824,5 +1867,27 @@ mod tests {
         m.set_formula("sleeve_crown", Some("500")).unwrap();
         let measured = sleeve_crown(&sleeve_for(&mut m.env(), &Options::new(), Some(armhole)).unwrap()[0]);
         assert!((measured - 500.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_block_part_read_from_a_file_is_checked() {
+        let read = |j: &str| serde_json::from_str::<BlockRef>(j);
+        let ok = r#"{"kind":"bodice","part":1,"origin":{"x":10.0,"y":-20.0},"options":{"ease":60.0}}"#;
+        assert_eq!(read(ok).unwrap().part, 1);
+        // Every part each block drafts reads back.
+        let m = me();
+        let parts = draft(BlockKind::Bodice, &mut m.env(), &Options::new()).unwrap();
+        assert_eq!(parts.len(), part_count(BlockKind::Bodice));
+        for bad in [
+            // An origin far past the document's edge.
+            r#"{"kind":"bodice","part":0,"origin":{"x":1e300,"y":0.0}}"#,
+            // A part the block doesn't have.
+            r#"{"kind":"sleeve","part":1,"origin":{"x":0.0,"y":0.0}}"#,
+            // An option the block doesn't have, and one out of its range.
+            r#"{"kind":"bodice","part":0,"origin":{"x":0.0,"y":0.0},"options":{"nope":1.0}}"#,
+            r#"{"kind":"bodice","part":0,"origin":{"x":0.0,"y":0.0},"options":{"ease":1e9}}"#,
+        ] {
+            assert!(read(bad).is_err(), "{bad}");
+        }
     }
 }
