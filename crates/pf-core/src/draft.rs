@@ -193,8 +193,8 @@ mod tests {
     #[test]
     fn a_draft_read_from_a_file_is_checked_like_one_made_in_the_app() {
         let read = |v: serde_json::Value| serde_json::from_value::<Draft>(v);
-        let good = read(serde_json::json!({"origin": {"x": 1, "y": 2}, "points": [{"anchor": 3, "x": "bust / 4"}, {"anchor": 1, "y": "10"}]}))
-            .unwrap();
+        let good =
+            read(serde_json::json!({"origin": {"x": 1, "y": 2}, "points": [{"anchor": 3, "x": "bust / 4"}, {"anchor": 1, "y": "10"}]})).unwrap();
         assert_eq!(good.points.iter().map(|p| p.anchor).collect::<Vec<_>>(), [1, 3], "kept in order");
         let many: Vec<_> = (0..=MAX_POINTS).map(|a| serde_json::json!({"anchor": a, "x": "1"})).collect();
         for bad in [
