@@ -275,7 +275,8 @@ fn the_drape_runs_in_the_background_and_can_be_cancelled() {
     assert_eq!(app.session.active_index(), Some(0), "the draped document is brought to the front");
     assert_eq!(drape_layers(&app, 0), 1);
     assert_eq!(drape_layers(&app, 1), 0);
-    assert_eq!(app.ui.status, "Draped on the avatar");
+    assert!(app.ui.status.starts_with("Draped on the avatar: "), "{}", app.ui.status);
+    assert!(app.ui.status.len() > "Draped on the avatar: ".len(), "the fit line follows");
     // Cancelled: no new drawing.
     app.run("edit.undo", json!({})).unwrap();
     assert_eq!(drape_layers(&app, 0), 0);
