@@ -27,8 +27,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 static AGENT: AtomicBool = AtomicBool::new(false);
 
 /// Environment that keeps `target/` small: no debuginfo, no incremental caches.
-const AGENT_ENV: [(&str, &str); 3] =
-    [("CARGO_PROFILE_DEV_DEBUG", "0"), ("CARGO_PROFILE_TEST_DEBUG", "0"), ("CARGO_INCREMENTAL", "0")];
+const AGENT_ENV: [(&str, &str); 3] = [("CARGO_PROFILE_DEV_DEBUG", "0"), ("CARGO_PROFILE_TEST_DEBUG", "0"), ("CARGO_INCREMENTAL", "0")];
 
 const USAGE: &str = "\
 usage: cargo xtask <command>
@@ -119,8 +118,7 @@ pub fn cargo() -> Command {
 
 /// Workspace package names (the chunks of the agent test run), sorted.
 fn package_names(meta: &serde_json::Value) -> Vec<String> {
-    let mut v: Vec<String> =
-        meta["packages"].as_array().into_iter().flatten().filter_map(|p| p["name"].as_str().map(str::to_owned)).collect();
+    let mut v: Vec<String> = meta["packages"].as_array().into_iter().flatten().filter_map(|p| p["name"].as_str().map(str::to_owned)).collect();
     v.sort();
     v
 }
