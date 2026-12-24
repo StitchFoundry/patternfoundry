@@ -126,6 +126,40 @@ pub fn part_count(kind: BlockKind) -> usize {
     }
 }
 
+/// How many design steps a block part keeps.
+pub const MAX_STEPS: usize = 1000;
+
+/// The longest a dart is shortened or its legs bowed by one design step, in mm (as the design
+/// commands take it).
+const MAX_STEP_MM: f64 = 1000.0;
+
+/// Design steps read from a file, checked like the design commands make them (issue 268).
+fn check_steps(steps: &[crate::design::DesignStep]) -> Result<(), String> {
+    use crate::design::{DesignStep, StepPoint};
+    if steps.len() > MAX_STEPS {
+        return Err(format!("a block part keeps at most {MAX_STEPS} design steps"));
+    }
+    let point_ok = |p: &StepPoint| match *p {
+        StepPoint::Anchor(_) => true,
+        StepPoint::OnEdge { t, .. } => (0.0..=1.0).contains(&t),
+    };
+    let mm_ok = |v: f64| v.is_finite() && v.abs() <= MAX_STEP_MM;
+    for (k, step) in steps.iter().enumerate() {
+        let ok = match step {
+            DesignStep::RotateDart { to, amount, .. } => point_ok(to) && *amount > 0.0 && *amount <= 1.0,
+            DesignStep::ShortenDart { by, .. } => mm_ok(*by),
+            DesignStep::CurveDart { depth, .. } => mm_ok(*depth),
+            DesignStep::Spread { from, to, amount, .. } => point_ok(from) && point_ok(to) && amount.is_finite(),
+            DesignStep::MatchLength { length, .. } => length.is_finite() && *length > 0.0,
+            DesignStep::Split { keep, .. } => *keep <= 1,
+        };
+        if !ok {
+            return Err(format!("design step {} is out of range", k + 1));
+        }
+    }
+    Ok(())
+}
+
 impl TryFrom<UncheckedRef> for BlockRef {
     type Error = String;
 
@@ -140,6 +174,7 @@ impl TryFrom<UncheckedRef> for BlockRef {
             return Err("the block's origin is outside the document".into());
         }
         check_options(u.kind, &u.options).map_err(|e| e.to_string())?;
+        check_steps(&u.steps)?;
         Ok(BlockRef { kind: u.kind, part: u.part, origin: u.origin, options: u.options, steps: u.steps })
     }
 }
@@ -1889,5 +1924,32 @@ mod tests {
         ] {
             assert!(read(bad).is_err(), "{bad}");
         }
+    }
+
+    /// The design steps kept on a block part read from a file are checked like the design
+    /// commands check them (issue 268).
+    #[test]
+    fn a_block_parts_design_steps_read_from_a_file_are_checked() {
+        let read = |steps: &str| {
+            serde_json::from_str::<BlockRef>(&format!(r#"{{"kind":"bodice","part":0,"origin":{{"x":0.0,"y":0.0}},"steps":[{steps}]}}"#))
+        };
+        let ok = r#"{"step":"shortenDart","apex":3,"by":-20.0},{"step":"split","a":1,"b":4,"keep":1},{"step":"matchLength","from":0,"to":2,"length":120.0},{"step":"rotateDart","apex":3,"to":{"edge":5,"t":0.5},"amount":0.5,"side":"auto"}"#;
+        assert_eq!(read(ok).unwrap().steps.len(), 4);
+        for bad in [
+            // Lengths far past what the commands take (1000 mm).
+            r#"{"step":"shortenDart","apex":3,"by":1e12}"#,
+            r#"{"step":"curveDart","apex":3,"depth":-5000.0}"#,
+            // A seam matched to no length, a piece of the split that isn't there.
+            r#"{"step":"matchLength","from":0,"to":2,"length":0.0}"#,
+            r#"{"step":"split","a":1,"b":4,"keep":2}"#,
+            // A point off its edge, a share of the dart past the whole dart.
+            r#"{"step":"spread","from":{"edge":1,"t":1.5},"to":2,"amount":10.0,"mode":"hinge"}"#,
+            r#"{"step":"rotateDart","apex":3,"to":4,"amount":2.0,"side":"auto"}"#,
+        ] {
+            assert!(read(bad).is_err(), "{bad}");
+        }
+        // No more steps than a part keeps.
+        let many = vec![r#"{"step":"shortenDart","apex":3,"by":1.0}"#; MAX_STEPS + 1].join(",");
+        assert!(read(&many).is_err());
     }
 }
