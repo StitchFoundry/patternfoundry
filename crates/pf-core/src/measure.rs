@@ -191,9 +191,10 @@ impl Measurements {
     }
 }
 
-/// A size chart: the same measurements for each size.
+/// A size chart: the same measurements for each size. One read from a file is checked as
+/// [`SizeChart::from_text`] checks an imported one (issue 285).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", try_from = "UncheckedChart")]
 pub struct SizeChart {
     #[serde(default)]
     pub name: String,
@@ -201,6 +202,55 @@ pub struct SizeChart {
     pub columns: Vec<String>,
     /// Each size: its name and its measurements in mm, in [`Self::columns`]' order (`None`: not given).
     pub sizes: Vec<(String, Vec<Option<f64>>)>,
+}
+
+/// A [`SizeChart`] as written in a file, before its checks.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UncheckedChart {
+    #[serde(default)]
+    name: String,
+    columns: Vec<String>,
+    sizes: Vec<(String, Vec<Option<f64>>)>,
+}
+
+impl TryFrom<UncheckedChart> for SizeChart {
+    type Error = MeasureError;
+
+    fn try_from(u: UncheckedChart) -> Result<Self, MeasureError> {
+        if u.columns.is_empty() {
+            return Err(MeasureError::Chart("it names no measurements".into()));
+        }
+        if u.columns.len() > MAX_ENTRIES || u.sizes.len() > MAX_ENTRIES {
+            return Err(MeasureError::TooMany);
+        }
+        for (k, c) in u.columns.iter().enumerate() {
+            check_name(c)?;
+            if u.columns[..k].contains(c) {
+                return Err(MeasureError::Chart(format!("it names `{c}` twice")));
+            }
+        }
+        if u.sizes.is_empty() {
+            return Err(MeasureError::Chart("it has no sizes".into()));
+        }
+        for (i, (size, vals)) in u.sizes.iter().enumerate() {
+            if size.trim().is_empty() {
+                return Err(MeasureError::Chart(format!("size {}: the size has no name", i + 1)));
+            }
+            if u.sizes[..i].iter().any(|(s, _)| s.eq_ignore_ascii_case(size)) {
+                return Err(MeasureError::Chart(format!("the size `{size}` is named twice")));
+            }
+            if vals.len() != u.columns.len() {
+                return Err(MeasureError::Chart(format!("size `{size}`: {} values for {} measurements", vals.len(), u.columns.len())));
+            }
+            for (c, v) in u.columns.iter().zip(vals) {
+                if let Some(v) = v {
+                    check_mm(c, *v)?;
+                }
+            }
+        }
+        Ok(Self { name: u.name, columns: u.columns, sizes: u.sizes })
+    }
 }
 
 impl SizeChart {
@@ -394,5 +444,32 @@ mod tests {
         assert!(SizeChart::from_text("", "size,Bust,bust\nS,86,87\n", 10.0).is_err());
         // Distinct names still read.
         assert_eq!(SizeChart::from_text("", "size,bust\nS,86\nM,90\n", 10.0).unwrap().size_names(), ["S", "M"]);
+    }
+    #[test]
+    fn a_size_chart_read_from_a_file_is_checked_like_an_imported_one() {
+        let ok: SizeChart = serde_json::from_str(r#"{"name":"T","columns":["bust","hip"],"sizes":[["S",[860,null]],["M",[900,960]]]}"#).unwrap();
+        assert_eq!(ok, SizeChart::from_text("T", "size,bust,hip\nS,860,\nM,900,960\n", 1.0).unwrap());
+        for bad in [
+            r#"{"columns":["bust"],"sizes":[["S",[-5]]]}"#,
+            r#"{"columns":["bust"],"sizes":[["S",[1e300]]]}"#,
+            r#"{"columns":["2x"],"sizes":[["S",[860]]]}"#,
+            r#"{"columns":["bust","bust"],"sizes":[["S",[860,870]]]}"#,
+            r#"{"columns":[],"sizes":[["S",[]]]}"#,
+            r#"{"columns":["bust"],"sizes":[]}"#,
+            r#"{"columns":["bust"],"sizes":[["",[860]]]}"#,
+            r#"{"columns":["bust"],"sizes":[["M",[860]],["m",[900]]]}"#,
+            r#"{"columns":["bust"],"sizes":[["S",[860,900]]]}"#,
+            r#"{"columns":["bust","hip"],"sizes":[["S",[860]]]}"#,
+        ] {
+            assert!(serde_json::from_str::<SizeChart>(bad).is_err(), "{bad}");
+        }
+        // As many sizes as an import takes, and no more.
+        let sizes = |n: usize| (0..n).map(|i| format!(r#"["s{i}",[860]]"#)).collect::<Vec<_>>().join(",");
+        let chart = |n: usize| format!(r#"{{"columns":["bust"],"sizes":[{}]}}"#, sizes(n));
+        assert!(serde_json::from_str::<SizeChart>(&chart(MAX_ENTRIES)).is_ok());
+        assert!(serde_json::from_str::<SizeChart>(&chart(MAX_ENTRIES + 1)).is_err());
+        let cols = (0..=MAX_ENTRIES).map(|i| format!(r#""m{i}""#)).collect::<Vec<_>>().join(",");
+        let nulls = vec!["null"; MAX_ENTRIES + 1].join(",");
+        assert!(serde_json::from_str::<SizeChart>(&format!(r#"{{"columns":[{cols}],"sizes":[["S",[{nulls}]]]}}"#)).is_err());
     }
 }
