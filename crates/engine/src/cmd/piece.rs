@@ -991,8 +991,8 @@ fn sew(s: &mut Session, p: &Value) -> Result<Value> {
             if used.contains(l) {
                 return Err(bad(CMD, "label: already used by other seams (piece.unsew it first)"));
             }
-            if l.chars().count() > 20 {
-                return Err(bad(CMD, "label: at most 20 characters"));
+            if l.chars().count() > pf_core::piece::MAX_SEWN_LABEL {
+                return Err(bad(CMD, format!("label: at most {} characters", pf_core::piece::MAX_SEWN_LABEL)));
             }
             l.to_string()
         }

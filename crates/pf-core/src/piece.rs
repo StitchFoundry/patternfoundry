@@ -19,6 +19,8 @@ pub const MAX_CUT: u32 = 999;
 pub const MAX_NOTCHES: usize = 500;
 /// Longest piece name or fabric name, in characters.
 pub const MAX_NAME: usize = 200;
+/// The longest label of a sewn seam, in characters (as `piece.sew` takes it).
+pub const MAX_SEWN_LABEL: usize = 20;
 /// The widest drill hole, in mm.
 pub const MAX_DRILL_MM: f64 = 50.0;
 
@@ -74,6 +76,13 @@ pub struct Notch {
 pub struct Grainline {
     pub from: Pt,
     pub to: Pt,
+}
+
+impl Grainline {
+    /// Its ends are points and not the same point, as `piece.set` takes a grainline.
+    pub fn is_usable(&self) -> bool {
+        self.from.is_finite() && self.to.is_finite() && (self.to - self.from).len() >= 1e-6
+    }
 }
 
 /// A drill hole (PF-7.6): a punch mark through the piece, for a dart's point, a pocket's corners
@@ -210,6 +219,10 @@ pub enum PieceError {
     Drill(f64),
     /// More than [`MAX_NOTCHES`] drill holes.
     TooManyDrills,
+    /// A sewn seam's label blank or longer than [`MAX_SEWN_LABEL`] characters.
+    SewnLabel,
+    /// More than [`MAX_NOTCHES`] sewn runs.
+    TooManySewn,
 }
 
 impl std::fmt::Display for PieceError {
@@ -224,6 +237,8 @@ impl std::fmt::Display for PieceError {
             PieceError::NameTooLong => write!(f, "names take at most {MAX_NAME} characters"),
             PieceError::Drill(v) => write!(f, "drill hole {v}: give a point and a diameter of 0 to {MAX_DRILL_MM} mm"),
             PieceError::TooManyDrills => write!(f, "a piece takes at most {MAX_NOTCHES} drill holes"),
+            PieceError::SewnLabel => write!(f, "a sewn seam's label takes 1 to {MAX_SEWN_LABEL} characters"),
+            PieceError::TooManySewn => write!(f, "a piece takes at most {MAX_NOTCHES} sewn seams"),
         }
     }
 }
@@ -255,8 +270,10 @@ impl Piece {
     }
 
     /// The piece, if every value is one the piece commands accept: names, allowances (the
-    /// piece's and each edge's), cut count, notches and drill holes. For a piece read from a file.
-    pub fn checked(self) -> Result<Self, PieceError> {
+    /// piece's and each edge's), cut count, notches, drill holes and sewn seams. For a piece read
+    /// from a file. A grainline whose ends are the same point (which `piece.set` refuses) is
+    /// dropped, so the piece takes the default one, rather than the file refused.
+    pub fn checked(mut self) -> Result<Self, PieceError> {
         for s in [&self.name, &self.fabric] {
             if s.chars().count() > MAX_NAME {
                 return Err(PieceError::NameTooLong);
@@ -283,6 +300,16 @@ impl Piece {
         }
         if let Some(d) = self.drills.iter().find(|d| !(d.diameter.is_finite() && (0.0..=MAX_DRILL_MM).contains(&d.diameter))) {
             return Err(PieceError::Drill(d.diameter));
+        }
+        // As `piece.set` and `piece.sew` take them (issue 280).
+        if self.grainline.is_some_and(|g| !g.is_usable()) {
+            self.grainline = None;
+        }
+        if self.sewn.len() > MAX_NOTCHES {
+            return Err(PieceError::TooManySewn);
+        }
+        if self.sewn.iter().any(|r| r.label.trim().is_empty() || r.label.trim().chars().count() > MAX_SEWN_LABEL) {
+            return Err(PieceError::SewnLabel);
         }
         Ok(self)
     }
@@ -530,9 +557,18 @@ mod tests {
             serde_json::json!({"drills": vec![serde_json::json!({"at": {"x": 0, "y": 0}}); MAX_NOTCHES + 1]}),
             serde_json::json!({"name": "x".repeat(MAX_NAME + 1)}),
             serde_json::json!({"fabric": "x".repeat(MAX_NAME + 1)}),
+            serde_json::json!({"sewn": [{"label": "x".repeat(MAX_SEWN_LABEL + 1), "from": 0, "to": 1}]}),
+            serde_json::json!({"sewn": [{"label": "  ", "from": 0, "to": 1}]}),
+            serde_json::json!({"sewn": vec![serde_json::json!({"label": "A", "from": 0, "to": 1}); MAX_NOTCHES + 1]}),
         ] {
             assert!(read(bad.clone()).is_err(), "{bad}");
         }
+        // A grainline whose ends are the same point is dropped (the default one is drawn), not
+        // the file refused: an imported DXF-AAMA piece could carry one (issue 280).
+        let same = read(serde_json::json!({"grainline": {"from": {"x": 5, "y": 5}, "to": {"x": 5, "y": 5}}}));
+        assert!(matches!(&same, Ok(PatternTag::Piece(p)) if p.grainline.is_none()), "{same:?}");
+        let kept = read(serde_json::json!({"grainline": {"from": {"x": 5, "y": 5}, "to": {"x": 5, "y": 50}}}));
+        assert!(matches!(&kept, Ok(PatternTag::Piece(p)) if p.grainline.is_some()), "{kept:?}");
     }
 
     #[test]

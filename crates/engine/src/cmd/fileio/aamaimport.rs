@@ -279,7 +279,7 @@ pub(super) fn import(bytes: &[u8]) -> Result<(Document, Vec<String>)> {
             }
         }
         if let Some([a, b]) = ap.grain {
-            piece.grainline = Some(Grainline { from: pt(a), to: pt(b) });
+            piece.grainline = Some(Grainline { from: pt(a), to: pt(b) }).filter(Grainline::is_usable);
         }
         for dr in &ap.drills {
             let _ = piece.add_drill(pf_core::Drill { at: pt(dr.at), diameter: dr.diameter.clamp(0.0, pf_core::piece::MAX_DRILL_MM) });
