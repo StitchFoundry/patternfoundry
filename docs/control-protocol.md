@@ -8,6 +8,9 @@ before it starts. Without the flag, `PATTERNFOUNDRY_CONTROL_PORT` (or the older
 `VECTORCRAFT_CONTROL_PORT`) does the same. One JSON request per line:
 `{"id": 1, "method": "ui.inspect", "params": {}}` → `{"id": 1, "ok": true, "result": {...}}` or `{"id":1,"ok":false,"error":"..."}`.
 
+`cargo xtask control-smoke <port> <dir>`, with the app already running, makes a document and saves a
+screenshot of every panel in the menus into `<dir>`.
+
 Set `VECTORCRAFT_CONFIG_DIR` to a dedicated directory for an isolated native test profile. Preferences,
 logs, recovery and user libraries then use that root, without importing the legacy DrawCraft profile.
 An unset override preserves the usual platform paths and legacy migration; an explicitly empty override
