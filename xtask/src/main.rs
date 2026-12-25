@@ -7,6 +7,7 @@ mod affinity_corpus;
 mod assets;
 mod brands;
 mod bundle;
+mod control_smoke;
 mod cursors;
 mod ico;
 mod layers;
@@ -45,6 +46,8 @@ commands:
   corpus [--download] [--affinity]
                   show where test corpora live; --download fetches PngSuite into corpus/pngsuite,
                   --affinity the pinned public Affinity documents into corpus/affinity
+  control-smoke <port> <dir>
+                  screenshot every panel of an app started with `--control <port>`
   bundle          build dist/PatternFoundry.app (macOS) with assets/app-icon/patternfoundry.icns
   ico <out.ico> <png>...
                   pack PNGs into a Windows .ico (used by packaging/icons.sh)
@@ -65,6 +68,7 @@ fn main() -> ExitCode {
         Some("layers") => cmd_layers(),
         Some("pdf-deps") => pdf_deps::run(&root()),
         Some("wasm") => cmd_wasm(),
+        Some("control-smoke") => control_smoke::run(&rest),
         Some("ci") => cmd_ci(rest.contains(&"--agent")),
         Some("corpus") if rest.contains(&"--affinity") => affinity_corpus::fetch(),
         Some("corpus") => cmd_corpus(rest.contains(&"--download")),
