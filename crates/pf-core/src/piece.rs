@@ -21,6 +21,9 @@ pub const MAX_NOTCHES: usize = 500;
 pub const MAX_NAME: usize = 200;
 /// The widest drill hole, in mm.
 pub const MAX_DRILL_MM: f64 = 50.0;
+/// One more than the highest edge, corner or point number a piece can refer to (as `piece.set`
+/// and `grade.setRule` take them).
+pub const MAX_EDGE: usize = 100_000;
 
 /// The default seam allowance, 1 cm (common in sewing patterns sold in Europe; 5/8 in, 15.875 mm,
 /// is the common one in North America and a preference away).
@@ -210,6 +213,10 @@ pub enum PieceError {
     Drill(f64),
     /// More than [`MAX_NOTCHES`] drill holes.
     TooManyDrills,
+    /// An edge, corner or point number of [`MAX_EDGE`] or more.
+    Edge(usize),
+    /// Two grade rules for the same point of the seam line.
+    GradedTwice(usize),
 }
 
 impl std::fmt::Display for PieceError {
@@ -224,6 +231,8 @@ impl std::fmt::Display for PieceError {
             PieceError::NameTooLong => write!(f, "names take at most {MAX_NAME} characters"),
             PieceError::Drill(v) => write!(f, "drill hole {v}: give a point and a diameter of 0 to {MAX_DRILL_MM} mm"),
             PieceError::TooManyDrills => write!(f, "a piece takes at most {MAX_NOTCHES} drill holes"),
+            PieceError::Edge(v) => write!(f, "edge, corner or point {v}: give 0 to {}", MAX_EDGE - 1),
+            PieceError::GradedTwice(v) => write!(f, "point {v} has two grade rules: give it one"),
         }
     }
 }
@@ -255,8 +264,9 @@ impl Piece {
     }
 
     /// The piece, if every value is one the piece commands accept: names, allowances (the
-    /// piece's and each edge's), cut count, notches and drill holes. For a piece read from a file.
-    pub fn checked(self) -> Result<Self, PieceError> {
+    /// piece's and each edge's), cut count, notches, drill holes, edge numbers and grade rules
+    /// (sorted by point). For a piece read from a file.
+    pub fn checked(mut self) -> Result<Self, PieceError> {
         for s in [&self.name, &self.fabric] {
             if s.chars().count() > MAX_NAME {
                 return Err(PieceError::NameTooLong);
@@ -265,6 +275,16 @@ impl Piece {
         check_allowance(self.allowance)?;
         for mm in self.edges.values() {
             check_allowance(*mm)?;
+        }
+        // Edge, corner and point numbers as `piece.set` and `grade.setRule` take them, and one
+        // grade rule a point, in point order, as `grade.setRule` keeps them (issue 288).
+        let numbers = self.edges.keys().chain(self.corners.keys()).chain(self.fold.iter()).chain(self.grade.iter().map(|r| &r.anchor));
+        if let Some(&e) = numbers.into_iter().find(|&&e| e >= MAX_EDGE) {
+            return Err(PieceError::Edge(e));
+        }
+        self.grade.sort_by_key(|r| r.anchor);
+        if let Some(w) = self.grade.windows(2).find(|w| w[0].anchor == w[1].anchor) {
+            return Err(PieceError::GradedTwice(w[0].anchor));
         }
         if !(1..=MAX_CUT).contains(&self.cut) {
             return Err(PieceError::Cut(self.cut));
@@ -530,6 +550,25 @@ mod tests {
             serde_json::json!({"drills": vec![serde_json::json!({"at": {"x": 0, "y": 0}}); MAX_NOTCHES + 1]}),
             serde_json::json!({"name": "x".repeat(MAX_NAME + 1)}),
             serde_json::json!({"fabric": "x".repeat(MAX_NAME + 1)}),
+        ] {
+            assert!(read(bad.clone()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_pieces_edge_numbers_and_grade_rules_read_from_a_file_are_checked() {
+        let read = |piece: serde_json::Value| serde_json::from_value::<PatternTag>(serde_json::json!({ "piece": piece }));
+        let rule = |anchor: usize| serde_json::json!({"anchor": anchor, "rule": {"step": [1, 0]}});
+        let good = read(serde_json::json!({"edges": {"3": 0}, "corners": {"2": "square"}, "fold": 1, "grade": [rule(4), rule(0)]}));
+        let Ok(PatternTag::Piece(p)) = &good else { panic!("{good:?}") };
+        assert_eq!(p.grade.iter().map(|r| r.anchor).collect::<Vec<_>>(), [0, 4], "kept in order, as grade.setRule keeps them");
+        let far = MAX_EDGE.to_string();
+        for bad in [
+            serde_json::json!({ "edges": { far.clone(): 5 } }),
+            serde_json::json!({ "corners": { far.clone(): "square" } }),
+            serde_json::json!({ "fold": MAX_EDGE }),
+            serde_json::json!({ "grade": [rule(MAX_EDGE)] }),
+            serde_json::json!({ "grade": [rule(2), rule(2)] }),
         ] {
             assert!(read(bad.clone()).is_err(), "{bad}");
         }
