@@ -255,8 +255,9 @@ impl Piece {
     }
 
     /// The piece, if every value is one the piece commands accept: names, allowances (the
-    /// piece's and each edge's), cut count, notches and drill holes. For a piece read from a file.
-    pub fn checked(self) -> Result<Self, PieceError> {
+    /// piece's and each edge's), cut count, notches (kept in seam-line order) and drill holes. For
+    /// a piece read from a file.
+    pub fn checked(mut self) -> Result<Self, PieceError> {
         for s in [&self.name, &self.fabric] {
             if s.chars().count() > MAX_NAME {
                 return Err(PieceError::NameTooLong);
@@ -275,6 +276,9 @@ impl Piece {
         if let Some(n) = self.notches.iter().find(|n| !(n.at.is_finite() && (0.0..=1.0).contains(&n.at))) {
             return Err(PieceError::NotchAt(n.at));
         }
+        // In seam-line order, as `add_notch` keeps them: `piece.setNotch` and `piece.removeNotch`
+        // take a notch's place in this list (issue 291).
+        self.notches.sort_by(|a, b| a.edge.cmp(&b.edge).then(a.at.total_cmp(&b.at)));
         if self.drills.len() > MAX_NOTCHES {
             return Err(PieceError::TooManyDrills);
         }
@@ -533,6 +537,16 @@ mod tests {
         ] {
             assert!(read(bad.clone()).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn notches_read_from_a_file_are_kept_in_order_like_added_ones() {
+        let read = |piece: serde_json::Value| serde_json::from_value::<PatternTag>(serde_json::json!({ "piece": piece }));
+        let n = |edge: usize, at: f64| serde_json::json!({"edge": edge, "at": at});
+        let tag = read(serde_json::json!({"notches": [n(2, 0.5), n(0, 0.75), n(0, 0.25)]}));
+        let Ok(PatternTag::Piece(p)) = &tag else { panic!("{tag:?}") };
+        let got: Vec<(usize, f64)> = p.notches.iter().map(|n| (n.edge, n.at)).collect();
+        assert_eq!(got, [(0, 0.25), (0, 0.75), (2, 0.5)], "in seam-line order, as add_notch keeps them");
     }
 
     #[test]
