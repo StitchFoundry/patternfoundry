@@ -776,3 +776,5 @@ pub fn read(bytes: &[u8]) -> Result<Style, AamaError> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_damaged;
