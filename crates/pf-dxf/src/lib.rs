@@ -171,6 +171,8 @@ pub const MAX_TAGS: usize = 50_000_000;
 
 mod codepage;
 pub use codepage::decode_code_page;
+#[cfg(test)]
+mod tests_damaged;
 
 /// Parse a DXF file (ASCII or binary).
 pub fn parse(bytes: &[u8]) -> Result<Vec<Tag>> {
