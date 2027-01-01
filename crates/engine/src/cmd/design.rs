@@ -256,9 +256,10 @@ fn path_of(ring: &[Knot]) -> PathData {
 
 /// The node with a new outline made by design step `step`: a drafted block part keeps following its
 /// block, the step kept to be made again when the block is drawn again (PF-5.20); any other path
-/// is [`reshaped`].
+/// is [`reshaped`], and so is a part that already keeps [`pf_core::block::MAX_STEPS`] steps (it
+/// stops following its block, so the file still opens; issue 268).
 fn stepped(n: &Node, path: PathData, step: pf_core::design::DesignStep) -> Node {
-    if n.extras().block.is_none() {
+    if n.extras().block.as_ref().is_none_or(|b| b.steps.len() >= pf_core::block::MAX_STEPS) {
         return reshaped(n, path);
     }
     let mut n = n.clone();
