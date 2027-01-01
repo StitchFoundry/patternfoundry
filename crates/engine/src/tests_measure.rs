@@ -207,3 +207,63 @@ fn find_key<'a>(v: &'a mut Value, key: &str) -> Option<&'a mut Value> {
         _ => None,
     }
 }
+
+#[test]
+fn clearing_a_paths_formulas_leaves_its_points_where_they_are() {
+    let mut s = session();
+    let path = bodice(&mut s);
+    s.execute("measure.set", &json!({"values": {"w": 100}})).unwrap();
+    s.execute("select.set", &json!({"ids": [path.0]})).unwrap();
+    s.execute("draft.setPoint", &json!({"anchor": 1, "x": "w", "origin": [0, 0]})).unwrap();
+    let placed = anchor(&s, path, 1);
+    assert!(near(placed.0, mm_to_pt(100.0)));
+
+    assert_eq!(s.execute("draft.clear", &json!({})).unwrap(), json!({"id": path.0}));
+    assert_eq!(s.execute("draft.info", &json!({})).unwrap()["points"], json!([]));
+    assert_eq!(anchor(&s, path, 1), placed);
+    // The point no longer follows the measurement.
+    s.execute("measure.set", &json!({"values": {"w": 150}})).unwrap();
+    assert_eq!(anchor(&s, path, 1), placed);
+
+    // Undoing the new value and the clear brings the formula back.
+    s.execute("edit.undo", &json!({})).unwrap();
+    s.execute("edit.undo", &json!({})).unwrap();
+    assert_eq!(s.execute("draft.info", &json!({})).unwrap()["points"][0]["x"], json!("w"));
+}
+
+#[test]
+fn clearing_formulas_needs_one_path_that_exists() {
+    let mut s = session();
+    let path = bodice(&mut s);
+    s.execute("select.set", &json!({"ids": []})).unwrap();
+    assert!(s.execute("draft.clear", &json!({})).is_err());
+    assert!(s.execute("draft.clear", &json!({"id": path.0 + 1000})).is_err());
+    // A path without formulas is left as it is.
+    let before = anchor(&s, path, 1);
+    assert_eq!(s.execute("draft.clear", &json!({"id": path.0})).unwrap(), json!({"id": path.0}));
+    assert_eq!(anchor(&s, path, 1), before);
+}
+
+#[test]
+fn clearing_the_measurements_leaves_drafted_points_in_place_and_undoes() {
+    let mut s = session();
+    let path = bodice(&mut s);
+    s.execute("measure.set", &json!({"name": "Me", "values": {"w": 100}, "formulas": {"half": "w / 2"}})).unwrap();
+    s.execute("select.set", &json!({"ids": [path.0]})).unwrap();
+    s.execute("draft.setPoint", &json!({"anchor": 1, "x": "half", "origin": [0, 0]})).unwrap();
+    let placed = anchor(&s, path, 1);
+
+    let info = s.execute("measure.clear", &json!({})).unwrap();
+    assert_eq!(info["name"], json!(""));
+    assert_eq!(info["values"], json!({}));
+    assert_eq!(info["formulas"], json!({}));
+    assert_eq!(anchor(&s, path, 1), placed);
+    // The formula stays on the point, and says what it can no longer find.
+    let point = s.execute("draft.info", &json!({})).unwrap()["points"][0].clone();
+    assert_eq!(point["x"], json!("half"));
+    assert!(point["errors"][0].as_str().unwrap().contains("half"), "{point}");
+
+    s.execute("edit.undo", &json!({})).unwrap();
+    let info = s.execute("measure.info", &json!({})).unwrap();
+    assert_eq!((&info["name"], &info["computed"]["half"]), (&json!("Me"), &json!(50.0)));
+}
