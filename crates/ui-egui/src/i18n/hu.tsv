@@ -4225,6 +4225,8 @@ mark-style	Japanese	Japán
 	Zoom to Selection	Nagyítás a kijelölésre
 	Zoom Tool	Nagyító
 	Zoom with Mouse Wheel	Nagyítás egérgörgővel
+	Offer to share after export	Megosztás felajánlása exportálás után
+	MakerFoundry	MakerFoundry
 	{count} file(s) in {folder}{note}. Show the package folder?	Fájlok: {count}, mappa: {folder}{note}. Megnyitod a csomag mappáját?
 	{count} folder(s) or file(s) couldn't be read	Nem olvasható mappák vagy fájlok: {count}
 	{count} folder(s) skipped, such as other apps' and the system's folders and hidden ones	Kihagyott mappák: {count} (például más alkalmazások, a rendszer és a rejtett mappák)
