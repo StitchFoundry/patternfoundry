@@ -57,7 +57,12 @@ pub fn start(app: &mut VectorcraftApp, p: &Value) -> Result<Value, String> {
         app.sync_views();
         // The drape is drawn beside the pattern, off screen: show it.
         crate::canvas::fit(app, "view.fitAll");
-        app.status(crate::i18n::msg("Draped on the avatar"));
+        // The fit in plain words (issue 157) follows, so a garment that does not fit says so.
+        let mut status = crate::i18n::msg("Draped on the avatar");
+        if let Some(fit) = out.get("fitMessage").and_then(Value::as_str) {
+            status = format!("{status}: {fit}");
+        }
+        app.status(status);
         Ok(out)
     };
     crate::background::run_with_steps(app, true, LABEL.into(), Some(uid), Some(prog), "Step {n} of {total}", work, then)
