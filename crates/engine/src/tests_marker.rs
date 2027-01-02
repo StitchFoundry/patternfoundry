@@ -279,3 +279,67 @@ fn on_a_plaid_copies_lie_whole_repeats_apart() {
         assert!(s.execute("marker.make", &json!({"width": "110 cm", "plaid": bad})).is_err(), "{bad}");
     }
 }
+
+/// `marker.make` takes each length up to its limits and refuses anything past them or of the
+/// wrong kind, leaving the document as it was.
+#[test]
+fn a_marker_refuses_out_of_range_and_malformed_settings() {
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 2000, "height": 2000})).unwrap();
+    rect_piece(&mut s, 0.0, 300.0, 500.0, json!({"name": "Panel"}));
+    let before = s.doc().unwrap().doc.clone();
+    for bad in [
+        json!({"width": 9.9}),
+        json!({"width": 100_000.1}),
+        json!({"width": -1100}),
+        json!({"width": "wide"}),
+        json!({"width": true}),
+        json!({"width": 1100, "gap": -0.1}),
+        json!({"width": 1100, "gap": 100.1}),
+        json!({"width": 1100, "precision": 0.9}),
+        json!({"width": 1100, "precision": 20.1}),
+        json!({"width": 1100, "oneWay": "yes"}),
+        json!({"width": 1100, "folded": 1}),
+        json!({"width": 1100, "size": 12}),
+        json!({"width": 1100, "size": "no such size"}),
+        json!({"width": 1100, "plaid": 0.5}),
+        json!({"width": 1100, "plaid": [40, 10_001]}),
+        json!({"width": 1100, "origin": [0]}),
+        json!({"width": 1100, "origin": "0,0"}),
+    ] {
+        assert!(s.execute("marker.make", &bad).is_err(), "{bad}");
+    }
+    assert_eq!(s.doc().unwrap().doc.layers, before.layers, "a refused marker draws nothing");
+    // The limits themselves are taken.
+    for ok in [
+        json!({"width": 10}),
+        json!({"width": 100_000}),
+        json!({"width": 1100, "gap": 100, "precision": 1}),
+        json!({"width": 1100, "gap": 0, "precision": 20}),
+    ] {
+        assert!(s.execute("marker.make", &ok).is_ok(), "{ok}");
+    }
+}
+
+/// `marker.check` says so when there is no marker, or it can't tell which one is meant.
+#[test]
+fn checking_needs_a_marker_and_one_that_can_be_told_apart() {
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 2000, "height": 2000})).unwrap();
+    rect_piece(&mut s, 0.0, 300.0, 500.0, json!({"name": "Panel"}));
+    rect_piece(&mut s, 400.0, 200.0, 200.0, json!({"name": "Lining", "fabric": "Lining"}));
+    assert!(s.execute("marker.check", &json!({})).is_err(), "no marker yet");
+    let main = s.execute("marker.make", &json!({"width": 1100, "origin": [0, 2000]})).unwrap();
+    s.execute("marker.make", &json!({"width": 1100, "fabric": "Lining", "origin": [0, 6000]})).unwrap();
+    s.execute("select.set", &json!({"ids": []})).unwrap();
+    assert!(s.execute("marker.check", &json!({})).is_err(), "two markers, neither selected");
+    for bad in [json!({"layer": "Main"}), json!({"layer": -1}), json!({"layer": 1.5}), json!({"layer": u64::MAX})] {
+        assert!(s.execute("marker.check", &bad).is_err(), "{bad}");
+    }
+    let c = s.execute("marker.check", &json!({"layer": main["layer"]})).unwrap();
+    assert_eq!(c["layer"], main["layer"]);
+    // A marker on which nothing fitted has no pieces to check.
+    let empty = s.execute("marker.make", &json!({"width": 10})).unwrap();
+    assert_eq!(empty["copies"], 0);
+    assert!(s.execute("marker.check", &json!({"layer": empty["layer"]})).is_err());
+}
