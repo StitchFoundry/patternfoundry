@@ -88,6 +88,12 @@ pub(crate) fn file_stem(name: &str) -> String {
     format!("{}-{hash:016x}", safe.trim())
 }
 
+/// Whether two stored items' names are one item: equal in any case, for every letter, as
+/// [`file_stem`] folds them ("JOSÉ" is "José"), so the item and its file are found alike.
+pub(crate) fn same_name(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
+}
+
 /// The regular files of `dir` with the extension `ext` (any case), by file name, at most
 /// [`MAX_STORE_FILES`]; none when the folder can't be read.
 fn list_files(dir: &Path, ext: &str) -> Vec<PathBuf> {
@@ -169,7 +175,7 @@ impl Session {
     pub fn measurement_sets(&self) -> Vec<pf_core::measure::Measurements> {
         let mut out: Vec<pf_core::measure::Measurements> = Vec::new();
         for (_, m) in self.measurement_files() {
-            if !out.iter().any(|o| o.name.eq_ignore_ascii_case(&m.name)) {
+            if !out.iter().any(|o| same_name(&o.name, &m.name)) {
                 out.push(m);
             }
         }
@@ -203,7 +209,7 @@ impl Session {
         let Some(dir) = &self.measurement_dir else { return };
         for (path, m) in self.measurement_files() {
             let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            if m.name.eq_ignore_ascii_case(name) && keep != Some(file.as_str()) {
+            if same_name(&m.name, name) && keep != Some(file.as_str()) {
                 take(dir, &file);
             }
         }
