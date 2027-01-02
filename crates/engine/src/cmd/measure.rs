@@ -282,7 +282,10 @@ fn named_set(s: &Session, p: &Value, cmd: &str) -> Result<Measurements> {
         return Err(no_store(cmd));
     }
     let name = str_param(p, "name").map(str::trim).filter(|n| !n.is_empty()).ok_or_else(|| bad(cmd, "name: the saved set's name"))?;
-    s.measurement_sets().into_iter().find(|m| m.name.eq_ignore_ascii_case(name)).ok_or_else(|| bad(cmd, format!("there is no saved set `{name}`")))
+    s.measurement_sets()
+        .into_iter()
+        .find(|m| crate::store::same_name(&m.name, name))
+        .ok_or_else(|| bad(cmd, format!("there is no saved set `{name}`")))
 }
 
 fn load_set(s: &mut Session, p: &Value) -> Result<Value> {

@@ -269,3 +269,24 @@ fn a_set_saved_again_under_another_case_replaces_the_old_one() {
     assert_eq!(a.execute("measure.sets", &json!({})).unwrap()["sets"], json!([]), "deleted, nothing comes back");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_set_saved_again_under_another_case_of_a_non_ascii_name_replaces_the_old_one() {
+    // Made-up measurements, not anyone's. File names fold case for every letter, so "JOSÉ" and
+    // "José" are one set: saving one over the other must leave one file and the newer values.
+    let dir = fresh_dir("measurements-unicode-case").join("Measurements");
+    let mut a = Session::new();
+    a.attach_measurement_store(dir.clone());
+    a.execute("file.new", &json!({})).unwrap();
+    a.execute("measure.set", &json!({"name": "José", "values": {"bust": 880}})).unwrap();
+    a.execute("measure.saveSet", &json!({})).unwrap();
+    a.execute("measure.set", &json!({"values": {"bust": 900}})).unwrap();
+    let r = a.execute("measure.saveSet", &json!({"name": "JOSÉ"})).unwrap();
+    assert_eq!(r["sets"].as_array().unwrap().len(), 1);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "one file per set");
+    let info = a.execute("measure.loadSet", &json!({"name": "josé"})).unwrap();
+    assert_eq!((info["name"].as_str(), info["values"]["bust"].as_f64()), (Some("JOSÉ"), Some(900.0)), "the newer values");
+    a.execute("measure.deleteSet", &json!({"name": "josé"})).unwrap();
+    assert_eq!(a.execute("measure.sets", &json!({})).unwrap()["sets"], json!([]), "deleted, nothing comes back");
+    let _ = std::fs::remove_dir_all(&dir);
+}
